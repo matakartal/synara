@@ -376,5 +376,17 @@
   "labelInWindow": "“{{label}}” in {{window}}",
   "scrollDirectionInBrowser": "Scroll {{direction}} in the browser",
   "scrollInBrowser": "Scroll in the browser",
-  "closeSimulatorPanel": "Close simulator panel"
+  "closeSimulatorPanel": "Close simulator panel",
+  "panel_markUpScreenshot": "Mark up screenshot",
+  "markup_title": "Mark up screenshot",
+  "markup_toolPen": "Pen",
+  "markup_toolArrow": "Arrow",
+  "markup_toolRectangle": "Rectangle",
+  "markup_colorRed": "Red",
+  "markup_colorYellow": "Yellow",
+  "markup_colorBlue": "Blue",
+  "markup_undo": "Undo",
+  "markup_clear": "Clear",
+  "markup_attach": "Attach",
+  "markup_imageAlt": "Screenshot being marked up"
 }

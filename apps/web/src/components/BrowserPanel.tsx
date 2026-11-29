@@ -10,6 +10,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { useQuery } from "@tanstack/react-query";
 import {
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  type BrowserCaptureScreenshotResult,
   type ServerLocalServerProcess,
   type ThreadBrowserState,
   type ThreadId,
@@ -18,6 +19,7 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   Camera01Icon,
+  PencilIcon,
   CircleAlertIcon,
   ExternalLinkIcon,
   GlobeIcon,
@@ -60,9 +62,17 @@ import {
   selectThreadBrowserHistory,
   selectThreadBrowserState,
 } from "../browserStateStore";
-import { useComposerDraftStore, type BrowserAnnotationDraft } from "../composerDraftStore";
+import {
+  useComposerDraftStore,
+  type BrowserAnnotationDraft,
+  type ComposerImageAttachment,
+} from "../composerDraftStore";
 import { anchoredToastManager } from "./ui/toast";
-import { prepareComposerImageFromBrowserScreenshot } from "../lib/browserPromptContext";
+import {
+  prepareComposerImageFromBrowserScreenshot,
+  prepareComposerImageFromScreenshotFile,
+} from "../lib/browserPromptContext";
+import { ScreenshotMarkupDialog } from "./ScreenshotMarkupDialog";
 import {
   BROWSER_CHROME_CONTROL_CLASS_NAME,
   BROWSER_CHROME_CONTROL_FILLED_CLASS_NAME,
@@ -1553,34 +1563,14 @@ export function BrowserPanel({
     });
   }, [api, isLiveRuntime, requestLiveRuntime, runBrowserAction, threadId, upsertThreadState]);
 
-  const onCaptureScreenshot = useCallback(() => {
-    if (!ensureLiveRuntime()) {
-      return;
-    }
-    if (!api || !activeTab) {
-      return;
-    }
+  const [markupScreenshot, setMarkupScreenshot] = useState<BrowserCaptureScreenshotResult | null>(
+    null,
+  );
 
-    const attachmentCount =
-      composerDraftImageCount + composerDraftFileCount + composerDraftAssistantSelectionCount;
-    if (attachmentCount >= PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
-      setLocalError(
-        `You can attach up to ${PROVIDER_SEND_TURN_MAX_ATTACHMENTS} references per message.`,
-      );
-      return;
-    }
-
-    void runBrowserAction(() =>
-      api.browser.captureScreenshot({ threadId, tabId: activeTab.id }),
-    ).then(async (screenshot) => {
-      if (!screenshot) {
-        return;
-      }
+  const insertScreenshotImage = useCallback(
+    async (prepare: () => Promise<ComposerImageAttachment>) => {
       try {
-        const inserted = addComposerDraftImage(
-          threadId,
-          await prepareComposerImageFromBrowserScreenshot(screenshot),
-        );
+        const inserted = addComposerDraftImage(threadId, await prepare());
         if (!inserted) {
           throw new Error(
             `You can attach up to ${PROVIDER_SEND_TURN_MAX_ATTACHMENTS} references per message.`,
@@ -1594,19 +1584,61 @@ export function BrowserPanel({
             : t("computer:theBrowserScreenshotCouldNotBePrepared"),
         );
       }
-    });
-  }, [
-    activeTab,
-    addComposerDraftImage,
-    api,
-    composerDraftAssistantSelectionCount,
-    composerDraftFileCount,
-    composerDraftImageCount,
-    ensureLiveRuntime,
-    runBrowserAction,
-    threadId,
-    t,
-  ]);
+    },
+    [addComposerDraftImage, threadId, t],
+  );
+
+  const onCaptureScreenshot = useCallback(
+    (options?: { readonly markUp?: boolean }) => {
+      if (!ensureLiveRuntime()) {
+        return;
+      }
+      if (!api || !activeTab) {
+        return;
+      }
+
+      const attachmentCount =
+        composerDraftImageCount + composerDraftFileCount + composerDraftAssistantSelectionCount;
+      if (attachmentCount >= PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
+        setLocalError(
+          `You can attach up to ${PROVIDER_SEND_TURN_MAX_ATTACHMENTS} references per message.`,
+        );
+        return;
+      }
+
+      void runBrowserAction(() =>
+        api.browser.captureScreenshot({ threadId, tabId: activeTab.id }),
+      ).then(async (screenshot) => {
+        if (!screenshot) {
+          return;
+        }
+        if (options?.markUp) {
+          setMarkupScreenshot(screenshot);
+          return;
+        }
+        await insertScreenshotImage(() => prepareComposerImageFromBrowserScreenshot(screenshot));
+      });
+    },
+    [
+      activeTab,
+      api,
+      composerDraftAssistantSelectionCount,
+      composerDraftFileCount,
+      composerDraftImageCount,
+      ensureLiveRuntime,
+      insertScreenshotImage,
+      runBrowserAction,
+      threadId,
+    ],
+  );
+
+  const onAttachMarkedUpScreenshot = useCallback(
+    (file: File) => {
+      setMarkupScreenshot(null);
+      void insertScreenshotImage(() => prepareComposerImageFromScreenshotFile(file));
+    },
+    [insertScreenshotImage],
+  );
 
   const onCopyScreenshotToClipboard = useCallback(() => {
     if (!ensureLiveRuntime()) {
@@ -1975,10 +2007,18 @@ export function BrowserPanel({
               <MenuItem
                 className={BROWSER_ACTION_MENU_ITEM_CLASS_NAME}
                 disabled={!activeTab}
-                onClick={onCaptureScreenshot}
+                onClick={() => onCaptureScreenshot()}
               >
                 <BrowserActionMenuIcon icon={Camera01Icon} />
                 <span>{t("computer:panel_captureScreenshot")}</span>
+              </MenuItem>
+              <MenuItem
+                className={BROWSER_ACTION_MENU_ITEM_CLASS_NAME}
+                disabled={!activeTab}
+                onClick={() => onCaptureScreenshot({ markUp: true })}
+              >
+                <BrowserActionMenuIcon icon={PencilIcon} />
+                <span>{t("computer:panel_markUpScreenshot")}</span>
               </MenuItem>
               <MenuItem
                 className={BROWSER_ACTION_MENU_ITEM_CLASS_NAME}
@@ -2079,6 +2119,11 @@ export function BrowserPanel({
           </div>
         </div>
       </DiffPanelShell>
+      <ScreenshotMarkupDialog
+        screenshot={markupScreenshot}
+        onCancel={() => setMarkupScreenshot(null)}
+        onAttach={onAttachMarkedUpScreenshot}
+      />
     </div>
   );
 }

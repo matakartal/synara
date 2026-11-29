@@ -69,7 +69,13 @@ function fileFromBrowserScreenshot(screenshot: BrowserCaptureScreenshotResult): 
 export async function prepareComposerImageFromBrowserScreenshot(
   screenshot: BrowserCaptureScreenshotResult,
 ): Promise<ComposerImageAttachment> {
-  const file = fileFromBrowserScreenshot(screenshot);
+  return await prepareComposerImageFromScreenshotFile(fileFromBrowserScreenshot(screenshot));
+}
+
+/** Prepare an already-built screenshot file, such as one marked up before attaching. */
+export async function prepareComposerImageFromScreenshotFile(
+  file: File,
+): Promise<ComposerImageAttachment> {
   const result = await prepareComposerImageAttachmentsFromFiles({
     files: [file],
     existingAttachmentCount: 0,
